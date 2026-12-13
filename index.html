@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sổ sữa của bé</title>
+<meta name="claude:search" content="Trang ghi lượng sữa bé bú và sữa mẹ vắt theo từng giờ trong ngày. Người dùng nhập từng cữ, chốt tổng kết ngày và xem biểu đồ theo ngày, tuần, tháng. Sổ theo dõi bú và hút sữa.">
+<style>
+:root{--bg:#f6f5f2;--card:#fcfcfb;--ink:#1b1b1a;--mute:#6b6a65;--line:#e2e0da;--pump:#2a78d6;--feed:#eb6834;--btn:#1b1b1a;--btnink:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111110;--card:#1a1a19;--ink:#f1f0ec;--mute:#a3a29c;--line:#32312e;--pump:#3987e5;--feed:#d95926;--btn:#f1f0ec;--btnink:#111110}}
+:root[data-theme=dark]{--bg:#111110;--card:#1a1a19;--ink:#f1f0ec;--mute:#a3a29c;--line:#32312e;--pump:#3987e5;--feed:#d95926;--btn:#f1f0ec;--btnink:#111110}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:720px;margin:auto;padding:16px}h1{font-size:1.5rem;margin:4px 0}h2{font-size:1.05rem;margin:0 0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}.primary,[aria-pressed=true]{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}label{display:flex;flex-direction:column;gap:3px;font-size:.8rem;color:var(--mute);flex:1 1 120px;min-width:0}label>*{font-size:1rem;color:var(--ink);width:100%}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.tile{border:1px solid var(--line);border-radius:10px;padding:10px}.tile b{display:block;font-size:1.5rem}.tile span{font-size:.8rem;color:var(--mute)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--feed)}.dot.pump{background:var(--pump)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.n{text-align:right;white-space:nowrap}
+td button{min-height:32px;padding:3px 8px;font-size:.85rem}
+.scroll{overflow-x:auto}.mute{color:var(--mute);font-size:.85rem}#tip{min-height:1.5em;font-size:.9rem;margin:6px 0}
+svg{display:block}svg text{fill:var(--mute);font-size:11px}
+</style>
+</head>
+<body>
+<main>
+<h1>Sổ sữa của bé</h1>
+<div class="mute" id="status" role="status">Đang tải dữ liệu…</div>
+
+<section>
+<div class="row">
+<button id="prev" aria-label="Ngày trước">‹</button>
+<label>Ngày đang ghi<input type="date" id="date"></label>
+<button id="next" aria-label="Ngày sau">›</button>
+<button id="today">Hôm nay</button>
+</div>
+</section>
+
+<section>
+<h2 id="formTitle">Thêm cữ mới</h2>
+<form id="form" class="row">
+<label>Loại<select id="type"><option value="feed">Bé bú</option><option value="pump">Mẹ vắt</option></select></label>
+<label>Giờ<input type="time" id="time" required></label>
+<label>Lượng (ml)<input type="number" id="ml" min="1" max="1000" step="1" inputmode="numeric" required></label>
+<label id="srcWrap">Nguồn sữa<select id="src"><option>Sữa mẹ vắt</option><option>Bú mẹ trực tiếp (ước tính)</option><option>Sữa công thức</option></select></label>
+<label>Ghi chú<input id="note" maxlength="200"></label>
+<button class="primary" id="save">Lưu</button>
+<button type="button" id="cancel" hidden>Hủy sửa</button>
+</form>
+<div class="mute" id="msg" role="alert"></div>
+</section>
+
+<section>
+<h2>Các cữ trong ngày</h2>
+<div class="scroll"><table><tbody id="list"></tbody></table></div>
+</section>
+
+<section>
+<h2>Tổng kết ngày</h2>
+<div class="tiles" id="tiles"></div>
+<p class="mute" id="detail"></p>
+<button class="primary" id="close"></button>
+</section>
+
+<section>
+<h2>Biểu đồ</h2>
+<div class="row" id="range"><button data-r="day" aria-pressed="true">Ngày</button><button data-r="week">Tuần</button><button data-r="month">Tháng</button>
+<label>Cách tính (tuần, tháng)<select id="mode"><option value="sum">Tổng cộng</option><option value="avg">Trung bình mỗi ngày có ghi</option></select></label></div>
+<p class="mute" id="span"></p>
+<div><span class="dot pump"></span>Mẹ vắt &nbsp; <span class="dot"></span>Bé bú (ml)</div>
+<div class="scroll" id="chart"></div>
+<div id="tip" aria-live="polite">Chạm vào cột để xem số liệu.</div>
+<details><summary>Xem dạng bảng</summary><div class="scroll"><table id="table"></table></div></details>
+</section>
+
+<section>
+<h2>Sao lưu dữ liệu</h2>
+<div class="row"><button id="json">Tải bản sao lưu</button><button id="csv">Tải file Excel (CSV)</button><label>Khôi phục từ bản sao lưu<input type="file" id="file" accept=".json"></label></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), KEY='so-sua-v1';
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const vn=s=>s.split('-').reverse().join('/');
+const fmt=n=>Math.round(n).toLocaleString('vi-VN');
+const nowTime=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+let days={}, store=null, ready=false, editing=null, range='day', dl=null;
+const pending={}, chain={};
+const dayOf=k=>days[k]||{entries:[],closed:false};
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+
+/* ---- lưu trữ: đám mây riêng tư khi chạy trên claude.ai, nếu không thì trong trình duyệt ---- */
+function useLocal(){
+  try{days=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){days={}}
+  store={save:async()=>localStorage.setItem(KEY,JSON.stringify(days))};
+  ready=true;$('status').textContent='Dữ liệu lưu trong trình duyệt trên máy này. Hãy sao lưu thường xuyên.';render();
+}
+async function init(){
+  try{
+    const c=window.claude;
+    if(!c||!c.use)return useLocal();
+    const db=await c.use('db'), user=await c.use('user');
+    const uid=user&&await user.id();
+    if(!db||!uid)return useLocal();
+    const col=db.collection('data/users/'+uid);
+    store={save:k=>col.doc(k).set(JSON.parse(JSON.stringify(days[k])))};
+    const timer=setTimeout(()=>{if(!ready)$('status').textContent='Chưa tải được dữ liệu. Hãy kiểm tra mạng rồi mở lại trang.'},10000);
+    col.onSnapshot(s=>{
+      const nx={};s.docs.forEach(d=>nx[d.id]=JSON.parse(JSON.stringify(d.data())));
+      Object.keys(pending).forEach(k=>{if(pending[k])nx[k]=days[k]});
+      days=nx;
+      if(!s.metadata.fromCache){ready=true;clearTimeout(timer);$('status').textContent='Dữ liệu được lưu riêng tư theo tài khoản của bạn.'}
+      render();
+    },()=>{$('status').textContent='Lỗi đọc dữ liệu. Hãy mở lại trang.'});
+  }catch(e){$('status').textContent='Không tải được dữ liệu. Hãy mở lại trang.'}
+}
+function persist(k){
+  pending[k]=(pending[k]||0)+1;
+  chain[k]=(chain[k]||Promise.resolve()).then(()=>store.save(k))
+    .then(()=>{$('msg').textContent=''},()=>{$('msg').textContent='Chưa lưu được ngày '+vn(k)+'. Hãy tải bản sao lưu và thử lại.'})
+    .finally(()=>pending[k]--);
+  render();
+}
+
+/* ---- tính toán ---- */
+const total=(k,t)=>dayOf(k).entries.filter(e=>e.type===t).reduce((a,e)=>a+e.ml,0);
+function buckets(){
+  const end=parse($('date').value), out=[];
+  if(range==='day')for(let i=13;i>=0;i--){const d=add(end,-i);out.push({label:pad(d.getDate())+'/'+pad(d.getMonth()+1),name:vn(iso(d)),from:d,to:d})}
+  if(range==='week'){const mon=add(end,-((end.getDay()+6)%7));for(let i=11;i>=0;i--){const a=add(mon,-7*i),b=add(a,6);out.push({label:pad(a.getDate())+'/'+pad(a.getMonth()+1),name:'Tuần '+vn(iso(a))+' – '+vn(iso(b)),from:a,to:b})}}
+  if(range==='month')for(let i=11;i>=0;i--){const a=new Date(end.getFullYear(),end.getMonth()-i,1),b=new Date(a.getFullYear(),a.getMonth()+1,0);out.push({label:(a.getMonth()+1)+'/'+String(a.getFullYear()).slice(2),name:'Tháng '+(a.getMonth()+1)+'/'+a.getFullYear(),from:a,to:b})}
+  return out.map(b=>{let pump=0,feed=0,n=0;for(let d=b.from;d<=b.to;d=add(d,1)){const k=iso(d);if(dayOf(k).entries.length){n++;pump+=total(k,'pump');feed+=total(k,'feed')}}
+    if(range!=='day'&&$('mode').value==='avg'&&n){pump/=n;feed/=n}
+    return{...b,pump,feed,n}});
+}
+
+/* ---- hiển thị ---- */
+function render(){
+  const k=$('date').value, day=dayOf(k), list=$('list');
+  $('save').disabled=!ready||day.closed;$('close').disabled=!ready||!day.entries.length;$('file').disabled=!ready;
+  list.textContent='';
+  [...day.entries].sort((a,b)=>a.time.localeCompare(b.time)).forEach(e=>{
+    const tr=el('tr'),what=el('td');
+    what.append(el('span',null,'dot'+(e.type==='pump'?' pump':'')),e.type==='pump'?'Mẹ vắt':'Bé bú');
+    const sub=[e.src,e.note].filter(Boolean).join(' · ');if(sub)what.append(el('div',sub,'mute'));
+    const act=el('td',null,'n');
+    if(!day.closed){
+      const ed=el('button','Sửa'),del=el('button','Xóa');
+      ed.onclick=()=>{editing=e.id;$('type').value=e.type;$('time').value=e.time;$('ml').value=e.ml;$('note').value=e.note||'';if(e.src)$('src').value=e.src;syncForm();$('form').scrollIntoView({block:'center'})};
+      del.onclick=()=>{if(del.dataset.sure){days[k].entries=days[k].entries.filter(x=>x.id!==e.id);if(editing===e.id)reset();persist(k)}else{del.dataset.sure=1;del.textContent='Xóa thật?'}};
+      act.append(ed,' ',del);
+    }
+    tr.append(el('td',e.time),what,el('td',fmt(e.ml)+' ml','n'),act);list.append(tr);
+  });
+  if(!day.entries.length){const tr=el('tr');tr.append(el('td','Chưa có cữ nào trong ngày này.','mute'));list.append(tr)}
+
+  const p=total(k,'pump'),f=total(k,'feed'),cnt=t=>day.entries.filter(e=>e.type===t).length;
+  $('tiles').textContent='';
+  [['Mẹ vắt',fmt(p)+' ml',cnt('pump')+' lần'],['Bé bú',fmt(f)+' ml',cnt('feed')+' cữ'],['Vắt trừ bú',(p>f?'+':'')+fmt(p-f)+' ml',p>=f?'vắt nhiều hơn hoặc bằng bú':'vắt ít hơn bú']].forEach(([a,b,c])=>{const t=el('div',null,'tile');t.append(el('span',a),el('b',b),el('span',c));$('tiles').append(t)});
+  const by={};day.entries.filter(e=>e.type==='feed').forEach(e=>by[e.src]=(by[e.src]||0)+e.ml);
+  $('detail').textContent=(day.closed?'✓ Đã chốt ngày '+vn(k)+'. ':'')+Object.entries(by).map(([a,b])=>a+': '+fmt(b)+' ml').join(' · ');
+  $('close').textContent=day.closed?'Mở lại ngày để sửa':'Chốt tổng kết ngày';
+  chart();
+}
+function chart(){
+  const data=buckets(), NS='http://www.w3.org/2000/svg';
+  const W=Math.max(300,$('chart').clientWidth), H=240, L=44, B=22, T=10;
+  const top=Math.max(100,...data.map(d=>Math.max(d.pump,d.feed))), step=[20,50,100,200,500,1000,2000,5000,10000,20000].find(s=>top/s<=5)||50000, max=Math.ceil(top/step)*step;
+  const y=v=>T+(H-T-B)*(1-v/max), slot=(W-L-8)/data.length, bw=Math.min(18,(slot-6)/2);
+  const node=(t,a,text)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;return e};
+  const svg=node('svg',{width:W,height:H,role:'img','aria-label':'Biểu đồ lượng sữa vắt và bú'});
+  for(let v=0;v<=max;v+=step)svg.append(node('line',{x1:L,x2:W,y1:y(v),y2:y(v),stroke:'var(--line)'}),node('text',{x:L-6,y:y(v)+4,'text-anchor':'end'},fmt(v)));
+  data.forEach((d,i)=>{
+    const cx=L+slot*i+slot/2;
+    [['pump',cx-bw-1],['feed',cx+1]].forEach(([key,x])=>{const h=y(0)-y(d[key]);if(h<=0)return;const r=Math.min(4,h);
+      svg.append(node('path',{d:`M${x} ${y(0)}v${-(h-r)}q0 ${-r} ${r} ${-r}h${bw-2*r}q${r} 0 ${r} ${r}v${h-r}z`,fill:`var(--${key})`}))});
+    if(slot>=34||(data.length-1-i)%2===0)svg.append(node('text',{x:cx,y:H-6,'text-anchor':'middle'},d.label));
+    const hit=node('rect',{x:L+slot*i,y:0,width:slot,height:H,fill:'transparent',tabindex:0});
+    const show=()=>$('tip').textContent=d.name+': vắt '+fmt(d.pump)+' ml, bú '+fmt(d.feed)+' ml'+(range!=='day'?' ('+d.n+' ngày có ghi)':'');
+    ['pointerenter','click','focus'].forEach(ev=>hit.addEventListener(ev,show));svg.append(hit);
+  });
+  $('chart').textContent='';$('chart').append(svg);
+  $('span').textContent={day:'14 ngày',week:'12 tuần (bắt đầu từ thứ Hai)',month:'12 tháng'}[range]+' tính đến ngày đang chọn.';
+  $('table').textContent='';
+  [['Thời gian','Mẹ vắt (ml)','Bé bú (ml)'],...data.filter(d=>d.n).map(d=>[d.name,fmt(d.pump),fmt(d.feed)])].forEach((r,i)=>{const tr=el('tr');r.forEach((c,j)=>tr.append(el(i?'td':'th',c,j?'n':'')));$('table').append(tr)});
+}
+
+/* ---- thao tác ---- */
+function syncForm(){$('srcWrap').hidden=$('type').value==='pump';$('formTitle').textContent=editing?'Sửa cữ':'Thêm cữ mới';$('cancel').hidden=!editing}
+function reset(){editing=null;$('ml').value='';$('note').value='';$('time').value=nowTime();syncForm()}
+function go(k){$('date').value=k||iso(new Date());$('tip').textContent='Chạm vào cột để xem số liệu.';reset();render()}
+$('form').onsubmit=ev=>{
+  ev.preventDefault();const k=$('date').value, ml=Number($('ml').value);
+  if(!ready||dayOf(k).closed||!(ml>0))return;
+  const e={id:editing||Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:$('type').value,time:$('time').value,ml,note:$('note').value.trim()};
+  if(e.type==='feed')e.src=$('src').value;
+  const day=dayOf(k);days[k]={...day,entries:[...day.entries.filter(x=>x.id!==e.id),e]};
+  reset();persist(k);
+};
+$('type').onchange=syncForm;$('cancel').onclick=reset;
+$('date').onchange=()=>go($('date').value);
+$('prev').onclick=()=>go(iso(add(parse($('date').value),-1)));
+$('next').onclick=()=>go(iso(add(parse($('date').value),1)));
+$('today').onclick=()=>go();
+$('close').onclick=()=>{const k=$('date').value;days[k]={...dayOf(k),closed:!dayOf(k).closed};reset();persist(k)};
+$('range').onclick=ev=>{const r=ev.target.dataset.r;if(!r)return;range=r;document.querySelectorAll('[data-r]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===r));chart()};
+$('mode').onchange=chart;addEventListener('resize',chart);
+
+async function download(filename,data){
+  try{
+    if(window.claude&&window.claude.use){if(dl)await dl.save({filename,data});else $('msg').textContent='Chế độ xem này không hỗ trợ tải file.';return}
+    const a=el('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }catch(e){}
+}
+if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>dl=d);
+$('json').onclick=()=>download('so-sua-'+iso(new Date())+'.json',JSON.stringify(days));
+$('csv').onclick=()=>{
+  const q=s=>{s=String(s??'');if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
+  const rows=[['Ngày','Giờ','Loại','ml','Nguồn','Ghi chú']];
+  Object.keys(days).sort().forEach(k=>[...days[k].entries].sort((a,b)=>a.time.localeCompare(b.time)).forEach(e=>rows.push([k,e.time,e.type==='pump'?'Mẹ vắt':'Bé bú',e.ml,e.src,e.note])));
+  download('so-sua.csv','\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n'));
+};
+$('file').onchange=async()=>{
+  const f=$('file').files[0];if(!f||!ready)return;
+  try{
+    const data=JSON.parse(await f.text());
+    const good=Object.entries(data).filter(([k,d])=>/^\d{4}-\d\d-\d\d$/.test(k)&&d&&Array.isArray(d.entries));
+    if(!good.length)throw 0;
+    good.forEach(([k,d])=>{const m=new Map(dayOf(k).entries.map(e=>[e.id,e]));
+      d.entries.forEach(e=>{if(e&&e.id&&(e.type==='feed'||e.type==='pump')&&/^\d\d:\d\d$/.test(e.time)&&e.ml>0)m.set(e.id,{...e,ml:Number(e.ml)})});
+      days[k]={entries:[...m.values()],closed:!!(d.closed||dayOf(k).closed)};persist(k)});
+    $('msg').textContent='';$('status').textContent='Đã khôi phục '+good.length+' ngày.';
+  }catch(e){$('status').textContent='File này không phải bản sao lưu hợp lệ.'}
+  $('file').value='';
+};
+go();init();
+</script>
+</body>
+</html>
