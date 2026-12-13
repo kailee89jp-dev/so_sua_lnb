@@ -75,8 +75,10 @@ svg{display:block}svg text{fill:var(--mute);font-size:11px}
 </section>
 
 <section>
-<h2>Sao lưu dữ liệu</h2>
-<div class="row"><button id="json">Tải bản sao lưu</button><button id="csv">Tải file Excel (CSV)</button><label>Khôi phục từ bản sao lưu<input type="file" id="file" accept=".json"></label></div>
+<h2>Xuất và sao lưu dữ liệu</h2>
+<div class="row"><button id="csv" class="primary">⬇ Lưu ra file CSV (Excel)</button><button id="json">⬇ Lưu bản sao lưu về máy</button></div>
+<p class="mute">Khôi phục: chọn file sao lưu đuôi .json đã lưu trước đó (không dùng file CSV).</p>
+<div class="row"><label>⬆ Mở file sao lưu<input type="file" id="file" accept=".json"></label></div>
 </section>
 </main>
 <script>
@@ -213,8 +215,10 @@ $('mode').onchange=chart;addEventListener('resize',chart);
 async function download(filename,data){
   try{
     if(window.claude&&window.claude.use){if(dl)await dl.save({filename,data});else $('msg').textContent='Chế độ xem này không hỗ trợ tải file.';return}
+    const file=new File([data],filename,{type:filename.endsWith('.csv')?'text/csv':'application/json'});
+    if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}
     const a=el('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-  }catch(e){}
+  }catch(e){if(e&&e.name!=='AbortError'&&e.code!=='declined')$('status').textContent='Chưa lưu được file. Hãy thử lại.'}
 }
 if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>dl=d);
 $('json').onclick=()=>download('so-sua-'+iso(new Date())+'.json',JSON.stringify(days));
