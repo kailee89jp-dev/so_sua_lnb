@@ -74,6 +74,18 @@ svg{display:block}svg text{fill:var(--mute);font-size:11px}
 <details><summary>Xem dạng bảng</summary><div class="scroll"><table id="table"></table></div></details>
 </section>
 
+<section id="ghBox" hidden>
+<h2>Đồng bộ giữa 2 điện thoại (GitHub)</h2>
+<div class="row"><button class="primary" id="sync">⟳ Lưu và tải dữ liệu từ GitHub</button></div>
+<p class="mute" id="ghStatus" role="status">Chưa cài đặt đồng bộ.</p>
+<details><summary>Cài đặt (làm 1 lần trên mỗi điện thoại)</summary>
+<form id="ghForm" class="row">
+<label>Repository riêng tư<input id="ghRepo" placeholder="ten-cua-ban/so-sua-data" autocapitalize="off" autocorrect="off" required></label>
+<label>Mã truy cập (token)<input id="ghToken" type="password" autocomplete="off" required></label>
+<button class="primary">Lưu cài đặt</button><button type="button" id="ghOff">Tắt đồng bộ</button>
+</form></details>
+</section>
+
 <section>
 <h2>Xuất và sao lưu dữ liệu</h2>
 <div class="row"><button id="csv" class="primary">⬇ Lưu ra file CSV (Excel)</button><button id="json">⬇ Lưu bản sao lưu về máy</button></div>
@@ -121,6 +133,7 @@ async function init(){
   }catch(e){$('status').textContent='Không tải được dữ liệu. Hãy mở lại trang.'}
 }
 function persist(k){
+  soon();
   pending[k]=(pending[k]||0)+1;
   chain[k]=(chain[k]||Promise.resolve()).then(()=>store.save(k))
     .then(()=>{$('msg').textContent=''},()=>{$('msg').textContent='Chưa lưu được ngày '+vn(k)+'. Hãy tải bản sao lưu và thử lại.'})
@@ -153,7 +166,7 @@ function render(){
     if(!day.closed){
       const ed=el('button','Sửa'),del=el('button','Xóa');
       ed.onclick=()=>{editing=e.id;$('type').value=e.type;$('time').value=e.time;$('ml').value=e.ml;$('note').value=e.note||'';if(e.src)$('src').value=e.src;syncForm();$('form').scrollIntoView({block:'center'})};
-      del.onclick=()=>{if(del.dataset.sure){days[k].entries=days[k].entries.filter(x=>x.id!==e.id);if(editing===e.id)reset();persist(k)}else{del.dataset.sure=1;del.textContent='Xóa thật?'}};
+      del.onclick=()=>{if(del.dataset.sure){days[k].entries=days[k].entries.filter(x=>x.id!==e.id);days[k].del={...days[k].del,[e.id]:Date.now()};if(editing===e.id)reset();persist(k)}else{del.dataset.sure=1;del.textContent='Xóa thật?'}};
       act.append(ed,' ',del);
     }
     tr.append(el('td',e.time),what,el('td',fmt(e.ml)+' ml','n'),act);list.append(tr);
@@ -198,7 +211,7 @@ function go(k){$('date').value=k||iso(new Date());$('tip').textContent='Chạm v
 $('form').onsubmit=ev=>{
   ev.preventDefault();const k=$('date').value, ml=Number($('ml').value);
   if(!ready||dayOf(k).closed||!(ml>0))return;
-  const e={id:editing||Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:$('type').value,time:$('time').value,ml,note:$('note').value.trim()};
+  const e={id:editing||Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:$('type').value,time:$('time').value,ml,note:$('note').value.trim(),u:Date.now()};
   if(e.type==='feed')e.src=$('src').value;
   const day=dayOf(k);days[k]={...day,entries:[...day.entries.filter(x=>x.id!==e.id),e]};
   reset();persist(k);
@@ -208,7 +221,7 @@ $('date').onchange=()=>go($('date').value);
 $('prev').onclick=()=>go(iso(add(parse($('date').value),-1)));
 $('next').onclick=()=>go(iso(add(parse($('date').value),1)));
 $('today').onclick=()=>go();
-$('close').onclick=()=>{const k=$('date').value;days[k]={...dayOf(k),closed:!dayOf(k).closed};reset();persist(k)};
+$('close').onclick=()=>{const k=$('date').value;days[k]={...dayOf(k),closed:!dayOf(k).closed,closedAt:Date.now()};reset();persist(k)};
 $('range').onclick=ev=>{const r=ev.target.dataset.r;if(!r)return;range=r;document.querySelectorAll('[data-r]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===r));chart()};
 $('mode').onchange=chart;addEventListener('resize',chart);
 
@@ -235,13 +248,76 @@ $('file').onchange=async()=>{
     const good=Object.entries(data).filter(([k,d])=>/^\d{4}-\d\d-\d\d$/.test(k)&&d&&Array.isArray(d.entries));
     if(!good.length)throw 0;
     good.forEach(([k,d])=>{const m=new Map(dayOf(k).entries.map(e=>[e.id,e]));
-      d.entries.forEach(e=>{if(e&&e.id&&(e.type==='feed'||e.type==='pump')&&/^\d\d:\d\d$/.test(e.time)&&e.ml>0)m.set(e.id,{...e,ml:Number(e.ml)})});
-      days[k]={entries:[...m.values()],closed:!!(d.closed||dayOf(k).closed)};persist(k)});
+      d.entries.forEach(e=>{if(e&&e.id&&(e.type==='feed'||e.type==='pump')&&/^\d\d:\d\d$/.test(e.time)&&e.ml>0)m.set(e.id,{...e,ml:Number(e.ml),u:Date.now()})});
+      days[k]={...dayOf(k),entries:[...m.values()],closed:!!(d.closed||dayOf(k).closed),closedAt:Date.now()};persist(k)});
     $('msg').textContent='';$('status').textContent='Đã khôi phục '+good.length+' ngày.';
   }catch(e){$('status').textContent='File này không phải bản sao lưu hợp lệ.'}
   $('file').value='';
 };
-go();init();
+/* ---- đồng bộ GitHub (chỉ khi chạy ngoài claude.ai) ---- */
+const GH='so-sua-gh';
+let gh=null, syncing=false, again=false, later;
+const valid=e=>e&&e.id&&(e.type==='feed'||e.type==='pump')&&/^\d\d:\d\d$/.test(e.time)&&e.ml>0;
+function merge(a,b){
+  const out={};
+  for(const k of new Set([...Object.keys(a),...Object.keys(b)])){
+    if(!/^\d{4}-\d\d-\d\d$/.test(k))continue;
+    const x=a[k]||{entries:[]}, y=b[k]||{entries:[]}, del={...x.del};
+    for(const id in y.del)del[id]=Math.max(del[id]||0,y.del[id]);
+    const m=new Map();
+    [...(x.entries||[]),...(y.entries||[])].filter(valid).forEach(e=>{const o=m.get(e.id);if(!o||(e.u||0)>(o.u||0))m.set(e.id,{...e,ml:Number(e.ml)})});
+    const c=(y.closedAt||0)>(x.closedAt||0)?y:x;
+    out[k]={entries:[...m.values()].filter(e=>!(del[e.id]>=(e.u||0))),del,closed:!!c.closed,closedAt:c.closedAt||0};
+  }
+  return out;
+}
+const enc=t=>{let b='';new TextEncoder().encode(t).forEach(c=>b+=String.fromCharCode(c));return btoa(b)};
+function api(path,opt={},accept='application/vnd.github+json'){
+  return fetch('https://api.github.com/repos/'+gh.repo+path,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+gh.token,Accept:accept}});
+}
+const fail=status=>{throw{status}};
+async function sync(){
+  if(!gh)return $('ghStatus').textContent='Hãy mở mục Cài đặt và điền repository, token trước.';
+  if(syncing){again=true;return}
+  syncing=true;$('sync').disabled=true;$('ghStatus').textContent='Đang đồng bộ…';
+  try{
+    const info=await api('');if(!info.ok)fail(info.status);
+    if(!(await info.json()).private)fail('public');
+    for(let tries=0;;tries++){
+      let remote={}, sha;
+      const r=await api('/contents/data.json');
+      if(r.ok){
+        sha=(await r.json()).sha;
+        const raw=await api('/contents/data.json',{},'application/vnd.github.raw+json');if(!raw.ok)fail(raw.status);
+        remote=await raw.json();
+      }else if(r.status!==404)fail(r.status);
+      days=merge(days,remote);localStorage.setItem(KEY,JSON.stringify(days));render();
+      const body=JSON.stringify(days);
+      if(sha&&JSON.stringify(merge(remote,{}))===JSON.stringify(merge(days,{})))break;
+      const w=await api('/contents/data.json',{method:'PUT',body:JSON.stringify({message:'Cập nhật sổ sữa',content:enc(body),sha})});
+      if(w.ok)break;
+      if((w.status!==409&&w.status!==422)||tries>=3)fail(w.status);
+    }
+    $('ghStatus').textContent='Đã đồng bộ lúc '+nowTime()+'.';
+  }catch(e){
+    const why={public:'Repository đang công khai. Hãy dùng repository riêng tư.',401:'Token sai hoặc đã hết hạn.',403:'Token không đủ quyền.',404:'Không tìm thấy repository, hoặc token không có quyền vào.'}[e.status];
+    $('ghStatus').textContent='Chưa đồng bộ được. '+(why||'Kiểm tra mạng rồi thử lại.')+' Dữ liệu vẫn còn trên máy này.';
+  }
+  syncing=false;$('sync').disabled=false;
+  if(again){again=false;sync()}
+}
+function soon(){if(!gh)return;clearTimeout(later);$('ghStatus').textContent='Có thay đổi, sắp đồng bộ…';later=setTimeout(sync,2000)}
+function initSync(){
+  if(window.claude&&window.claude.use)return;
+  $('ghBox').hidden=false;
+  try{gh=JSON.parse(localStorage.getItem(GH))}catch(e){}
+  if(gh){$('ghRepo').value=gh.repo;$('ghToken').value=gh.token;sync()}
+  $('sync').onclick=sync;
+  $('ghForm').onsubmit=ev=>{ev.preventDefault();gh={repo:$('ghRepo').value.trim().replace(/^https:\/\/github\.com\//,'').replace(/(\.git)?\/*$/,''),token:$('ghToken').value.trim()};localStorage.setItem(GH,JSON.stringify(gh));sync()};
+  $('ghOff').onclick=()=>{gh=null;clearTimeout(later);localStorage.removeItem(GH);$('ghToken').value='';$('ghStatus').textContent='Đã tắt đồng bộ trên máy này.'};
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&gh)sync()});
+}
+go();init();initSync();
 </script>
 </body>
 </html>
